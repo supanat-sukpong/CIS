@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>CIS-DF (CMDB &amp; CSDM) Exam Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar" id="topbar">
+      <div class="topbar-inner">
+        <button class="brand" id="btn-home" type="button" aria-label="กลับหน้าหลัก">
+          <span class="brand-mark">CIS</span>
+          <span class="brand-text">
+            <span class="brand-title">CIS-DF Simulator</span>
+            <span class="brand-sub">CMDB &amp; CSDM • 203 ข้อ</span>
+          </span>
+        </button>
+
+        <nav class="top-nav" id="top-nav" aria-label="เมนูหลัก">
+          <button class="nav-pill active" data-view="dashboard" type="button">
+            <span class="nav-ico" aria-hidden="true">📊</span>
+            <span>แดชบอร์ด</span>
+          </button>
+          <button class="nav-pill" data-view="study-setup" type="button">
+            <span class="nav-ico" aria-hidden="true">📚</span>
+            <span>ฝึกทำตามชุด</span>
+          </button>
+          <button class="nav-pill" data-view="exam-setup" type="button">
+            <span class="nav-ico" aria-hidden="true">⏱️</span>
+            <span>จำลองสอบจริง</span>
+          </button>
+          <button class="nav-pill" data-view="review-hub" type="button">
+            <span class="nav-ico" aria-hidden="true">⭐</span>
+            <span>ทบทวน</span>
+            <span class="nav-badge hidden" id="nav-review-badge">0</span>
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button class="icon-btn" id="btn-theme" type="button" title="สลับ Dark / Light Mode" aria-label="สลับธีมมืด/สว่าง">
+            <span id="theme-icon">🌙</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dynamic View Container -->
+    <main class="main-container" id="main-view" role="main"></main>
+
+    <!-- Mobile Bottom Tab Bar (hidden during active exam/study session) -->
+    <nav class="mobile-tabbar" id="mobile-tabbar" aria-label="เมนูมือถือ">
+      <button class="mtab active" data-view="dashboard" type="button">
+        <span class="mtab-ico">📊</span>
+        <span class="mtab-lbl">หน้าแรก</span>
+      </button>
+      <button class="mtab" data-view="study-setup" type="button">
+        <span class="mtab-ico">📚</span>
+        <span class="mtab-lbl">ฝึกทำ</span>
+      </button>
+      <button class="mtab" data-view="exam-setup" type="button">
+        <span class="mtab-ico">⏱️</span>
+        <span class="mtab-lbl">จำลองสอบ</span>
+      </button>
+      <button class="mtab" data-view="review-hub" type="button">
+        <span class="mtab-ico">⭐</span>
+        <span class="mtab-lbl">ทบทวน</span>
+        <span class="mtab-badge hidden" id="mtab-review-badge">0</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Reusable Modal Backdrop -->
+  <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card" id="modal-card"></div>
+  </div>
+
+  <!-- Mobile Question Navigator Drawer -->
+  <div class="drawer-backdrop hidden" id="nav-drawer-backdrop">
+    <div class="drawer-sheet" id="nav-drawer-sheet"></div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <!-- Questions Data & App Logic (file:// compatible, zero external build needed) -->
+  <script src="questions-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
