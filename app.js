@@ -1,6 +1,6 @@
 /* ============================================================================
    CIS-DF (CMDB & CSDM) Exam Simulator — Application Logic
-   All 203 questions (Single Choice, Multiple Choice, Drag & Drop / Matching)
+   All questions (Single Choice, Multiple Choice, Drag & Drop / Matching)
    ============================================================================ */
 (function () {
   'use strict';
@@ -402,8 +402,8 @@
       const perDay = Math.ceil(remaining / daysLeft);
       countdownHeadline = `<span class="countdown-days">${daysLeft}</span><span class="countdown-unit">วัน</span>`;
       countdownTip = remaining > 0
-        ? `💡 เหลืออีก ${remaining} ข้อที่ยังไม่เคยทำ แนะนำฝึกวันละ ~${perDay} ข้อจะครบ 203 ข้อทันวันสอบ!`
-        : `🎉 คุณทำครบทั้ง 203 ข้อแล้ว! โฟกัสทบทวนโพยข้อผิดและลองสอบจำลอง 60 ข้อให้ผ่าน 85%+`;
+        ? `💡 เหลืออีก ${remaining} ข้อที่ยังไม่เคยทำ แนะนำฝึกวันละ ~${perDay} ข้อจะครบ ${total} ข้อทันวันสอบ!`
+        : `🎉 คุณทำครบทั้ง ${total} ข้อแล้ว! โฟกัสทบทวนโพยข้อผิดและลองสอบจำลอง 60 ข้อให้ผ่าน 85%+`;
     } else if (daysLeft === 0) {
       countdownHeadline = `<span class="countdown-days">วันนี้!</span>`;
       countdownTip = `🔥 วันสอบมาถึงแล้ว ขอให้ทำข้อสอบ CIS-DF ผ่านฉลุยเกิน 70%!`;
@@ -508,7 +508,7 @@
           <div>
             <div class="mode-icon blue">⏱️</div>
             <h3>จำลองสอบจริง (Realistic Exam)</h3>
-            <p>สุ่ม 60 ข้อ จับเวลา 90 นาทีเหมือนสนามสอบจริง หรือทำรวดเดียว 203 ข้อ มีปุ่ม Flag และแถบ Navigator</p>
+            <p>สุ่ม 60 ข้อ จับเวลา 90 นาทีเหมือนสนามสอบจริง หรือทำรวดเดียว ${total} ข้อ มีปุ่ม Flag และแถบ Navigator</p>
             <div class="mode-pills">
               <span class="chip chip-primary">60 ข้อ / 90 นาที</span>
               <span class="chip">เกณฑ์ผ่าน 70%</span>
@@ -690,7 +690,8 @@
     const maxCount = Math.max(1, pool.length);
     const effectiveCount = Math.min(studyConfig.count, pool.length);
 
-    const setsHtml = Array.from({ length: 9 }, (_, i) => {
+    const totalSets = Math.ceil(QUESTIONS.length / 25);
+    const setsHtml = Array.from({ length: totalSets }, (_, i) => {
       const s = i * 25 + 1;
       const e = Math.min((i + 1) * 25, QUESTIONS.length);
       const slice = QUESTIONS.slice(s - 1, e);
@@ -721,7 +722,7 @@
                 <div class="preset-meta">เหลือ ${unansweredCount} ข้อ</div>
               </button>
               <button type="button" class="preset-card ${studyConfig.source === 'set' ? 'selected' : ''}" data-src="set">
-                <div class="preset-title">📦 ทำตามชุด (Set 1–9)</div>
+                <div class="preset-title">📦 ทำตามชุด (Set 1–${totalSets})</div>
                 <div class="preset-meta">ชุดละ 25 ข้อ เรียงเป็นระบบ</div>
               </button>
               <button type="button" class="preset-card ${studyConfig.source === 'type' ? 'selected' : ''}" data-src="type">
@@ -774,7 +775,7 @@
               <label class="field-label" for="study-order-select">3. ลำดับข้อสอบ</label>
               <select class="select" id="study-order-select">
                 <option value="random" ${studyConfig.order === 'random' ? 'selected' : ''}>สุ่มลำดับข้อ (Random)</option>
-                <option value="sequential" ${studyConfig.order === 'sequential' ? 'selected' : ''}>เรียงตามเลขข้อ (1 → 203)</option>
+                <option value="sequential" ${studyConfig.order === 'sequential' ? 'selected' : ''}>เรียงตามเลขข้อ (1 → ${QUESTIONS.length})</option>
               </select>
 
               <div class="toggle-row" style="margin-top:6px;">
@@ -882,7 +883,7 @@
             </button>
             <button type="button" class="preset-card ${examConfig.preset === 'full' ? 'selected' : ''}" data-preset="full">
               <div class="preset-title">🏆 มาราธอนครบทุกข้อ</div>
-              <div class="preset-meta">ครบ 203 ข้อ • จับเวลา 300 นาที</div>
+              <div class="preset-meta">ครบ ${QUESTIONS.length} ข้อ • จับเวลา ${Math.round(QUESTIONS.length * 1.5)} นาที</div>
             </button>
           </div>
 
@@ -930,7 +931,7 @@
         examConfig.preset = p;
         if (p === 'realistic') { examConfig.count = 60; examConfig.minutes = 90; examConfig.order = 'random'; }
         else if (p === 'mini') { examConfig.count = 30; examConfig.minutes = 45; examConfig.order = 'random'; }
-        else if (p === 'full') { examConfig.count = QUESTIONS.length; examConfig.minutes = 300; examConfig.order = 'random'; }
+        else if (p === 'full') { examConfig.count = QUESTIONS.length; examConfig.minutes = Math.round(QUESTIONS.length * 1.5); examConfig.order = 'random'; }
         renderExamSetup(root);
       };
     });
@@ -971,7 +972,7 @@
   }
 
   // ============================================================================
-  // VIEW 4: REVIEW MODE HUB (Mistake Bank + Starred + Searchable 203 Bank)
+  // VIEW 4: REVIEW MODE HUB (Mistake Bank + Starred + Searchable Full Bank)
   // ============================================================================
   function renderReviewHub(root) {
     const mistakeIds = Object.keys(state.mistakes).map(Number).sort((a, b) => a - b);
@@ -1058,7 +1059,7 @@
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px;">
         <div>
           <h1 class="card-title" style="font-size:22px;margin-bottom:4px;">⭐ โหมดทบทวน (Review Mode)</h1>
-          <p class="card-subtitle">ฝึกทบทวนโพยข้อผิด ข้อที่ติดดาว หรือค้นหาคำศัพท์ในคลังข้อสอบทั้ง 203 ข้อ</p>
+          <p class="card-subtitle">ฝึกทบทวนโพยข้อผิด ข้อที่ติดดาว หรือค้นหาคำศัพท์ในคลังข้อสอบทั้ง ${QUESTIONS.length} ข้อ</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${reviewHubState.tab === 'mistakes' && listQs.length > 0 ? `
@@ -2088,6 +2089,8 @@
   // INITIALIZATION & GLOBAL LISTENERS
   // ============================================================================
   function init() {
+    const brandSub = document.getElementById('brand-sub');
+    if (brandSub) brandSub.textContent = `CMDB & CSDM • ${QUESTIONS.length} ข้อ`;
     applyTheme(state.theme || 'light');
 
     document.getElementById('btn-theme').onclick = () => {
