@@ -56,11 +56,90 @@
 
   let state = loadState();
 
+  const EXAM_DOMAINS = [
+    { id: 'Govern', label: 'Govern', weight: 35, prevScore: 30, priority: 'high', desc: 'Data Manager, Health Dashboard, De-dup, Playbooks' },
+    { id: 'CSDM Fundamentals', label: 'CSDM Fundamentals', weight: 11, prevScore: 25, priority: 'high', desc: '4 Domains, Crawl-Walk-Run-Fly, CSDM Lifecycle' },
+    { id: 'Insight', label: 'Insight', weight: 20, prevScore: 53, priority: 'med', desc: 'Unified Map, Query Builder, NLQ, CMDB 360 Analytics' },
+    { id: 'Ingest', label: 'Ingest', weight: 19, prevScore: 57, priority: 'med', desc: 'IRE, Reconciliation, SGC, ETL, Discovery, ACC' },
+    { id: 'Configuration', label: 'Configuration', weight: 15, prevScore: 73, priority: 'ok', desc: 'CI Class Manager, Principal Class, Asset-CI Sync' }
+  ];
+
+  // Official ServiceNow score report display order
+  const REPORT_DOMAIN_ORDER = ['Configuration', 'Ingest', 'Govern', 'Insight', 'CSDM Fundamentals'];
+
+  function getDomainMeta(domainId) {
+    return EXAM_DOMAINS.find((d) => d.id === domainId) || { id: domainId, label: domainId, weight: 0, prevScore: null, priority: 'ok', desc: '' };
+  }
+
+  function getDomainStats(domainId) {
+    const qs = QUESTIONS.filter((q) => q.domain === domainId);
+    let done = 0;
+    let attempts = 0;
+    let correct = 0;
+    let lastCorrect = 0;
+    qs.forEach((q) => {
+      const rec = state.answered[q.id];
+      if (rec) {
+        done++;
+        attempts += rec.attempts;
+        correct += rec.correct;
+        if (rec.lastCorrect) lastCorrect++;
+      }
+    });
+    const accuracy = attempts > 0 ? Math.round((correct / attempts) * 100) : null;
+    const masteryPct = done > 0 ? Math.round((lastCorrect / done) * 100) : null;
+    return { total: qs.length, done, attempts, correct, lastCorrect, accuracy, masteryPct };
+  }
+
+  function pickBlueprintQuestions(count) {
+    if (count >= QUESTIONS.length) return shuffle(QUESTIONS);
+    const selected = [];
+    const usedIds = new Set();
+    const byDom = {};
+    EXAM_DOMAINS.forEach((d) => {
+      byDom[d.id] = shuffle(QUESTIONS.filter((q) => q.domain === d.id));
+    });
+
+    const allocs = EXAM_DOMAINS.map((d) => ({
+      id: d.id,
+      exact: (count * d.weight) / 100,
+      take: Math.floor((count * d.weight) / 100)
+    }));
+    let allocated = allocs.reduce((acc, a) => acc + a.take, 0);
+    allocs
+      .slice()
+      .sort((a, b) => (b.exact - b.take) - (a.exact - a.take))
+      .forEach((a) => {
+        if (allocated < count) {
+          a.take++;
+          allocated++;
+        }
+      });
+
+    allocs.forEach((a) => {
+      const avail = byDom[a.id] || [];
+      const take = Math.min(a.take, avail.length);
+      for (let i = 0; i < take; i++) {
+        selected.push(avail[i]);
+        usedIds.add(avail[i].id);
+      }
+    });
+
+    if (selected.length < count) {
+      const remaining = shuffle(QUESTIONS.filter((q) => !usedIds.has(q.id)));
+      while (selected.length < count && remaining.length > 0) {
+        selected.push(remaining.pop());
+      }
+    }
+    return shuffle(selected);
+  }
+
   // ---------------- UI Runtime State ----------------
   let currentView = 'dashboard';
   let studyConfig = {
-    source: 'all',      // 'all' | 'unanswered' | 'set' | 'type'
-    setIndex: 0,        // 0..8 (25 per set)
+    source: 'all',      // 'all' | 'unanswered' | 'domain' | 'set' | 'type'
+    domainFilter: 'Govern',
+    setIndex: 0,
     typeFilter: 'single',
     order: 'random',    // 'random' | 'sequential'
     count: 20,
@@ -70,11 +149,13 @@
     preset: 'realistic', // 'realistic' | 'mini' | 'full' | 'custom'
     count: 60,
     minutes: 90,
-    order: 'random'
+    order: 'random',
+    useBlueprint: true
   };
   let reviewHubState = {
     tab: 'mistakes',    // 'mistakes' | 'starred' | 'bank'
     search: '',
+    domainFilter: 'all',
     typeFilter: 'all',
     expandedIds: new Set()
   };
@@ -486,6 +567,48 @@
       </section>
 
       <div class="section-head">
+        <h2 class="section-title">🎯 ความพร้อมแยกตาม 5 Exam Domains (CIS-DF Blueprint)</h2>
+      </div>
+
+      <section class="domain-grid" style="margin-bottom:22px;">
+        ${EXAM_DOMAINS.map((d) => {
+          const st = getDomainStats(d.id);
+          const pct = st.masteryPct;
+          const barColor = pct === null ? 'var(--border-strong)' : (pct >= 70 ? 'var(--success)' : (pct >= 50 ? 'var(--warning)' : 'var(--danger)'));
+          const statusChip = d.priority === 'high'
+            ? `<span class="chip chip-danger">รอบก่อน ${d.prevScore}%</span>`
+            : d.priority === 'med'
+              ? `<span class="chip chip-warning">รอบก่อน ${d.prevScore}%</span>`
+              : `<span class="chip chip-success">รอบก่อน ${d.prevScore}%</span>`;
+          return `
+            <div class="domain-card priority-${d.priority}">
+              <div>
+                <div class="domain-head">
+                  <span class="domain-name">${esc(d.label)}</span>
+                  <span class="chip chip-primary">${d.weight}%</span>
+                </div>
+                <div class="domain-desc" style="margin-top:4px;">${esc(d.desc)}</div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-bottom:4px;">
+                  <span>ทำแล้ว <strong>${st.done}/${st.total}</strong> ข้อ</span>
+                  <strong style="color:${barColor}">${pct !== null ? pct + '%' : 'ยังไม่เริ่ม'}</strong>
+                </div>
+                <div class="domain-bar-wrap" title="เส้นประคือเกณฑ์ผ่าน 70%">
+                  <div class="domain-bar-fill" style="width:${pct !== null ? pct : 0}%;background:${barColor};"></div>
+                  <div class="domain-pass-line"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:6px;">
+                  ${statusChip}
+                  <button class="btn btn-secondary btn-sm" data-drill-domain="${esc(d.id)}" type="button">ฝึกเจาะ →</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </section>
+
+      <div class="section-head">
         <h2 class="section-title">เลือกโหมดการฝึกฝน</h2>
       </div>
 
@@ -571,6 +694,18 @@
 
     root.querySelectorAll('[data-go]').forEach((b) => {
       b.onclick = () => navigate(b.dataset.go);
+    });
+
+    root.querySelectorAll('[data-drill-domain]').forEach((b) => {
+      b.onclick = () => {
+        const dom = b.dataset.drillDomain;
+        studyConfig.source = 'domain';
+        studyConfig.domainFilter = dom;
+        const p = QUESTIONS.filter((q) => q.domain === dom);
+        studyConfig.count = Math.min(20, p.length);
+        studyConfig.order = 'random';
+        navigate('study-setup');
+      };
     });
 
     document.getElementById('btn-edit-exam-date').onclick = () => {
@@ -674,6 +809,9 @@
     if (studyConfig.source === 'unanswered') {
       return QUESTIONS.filter((q) => !state.answered[q.id]);
     }
+    if (studyConfig.source === 'domain') {
+      return QUESTIONS.filter((q) => q.domain === studyConfig.domainFilter);
+    }
     if (studyConfig.source === 'set') {
       const start = studyConfig.setIndex * 25;
       return QUESTIONS.slice(start, start + 25);
@@ -712,7 +850,11 @@
 
           <div class="field-group" style="margin-top:18px;">
             <label class="field-label">1. เลือกกลุ่มข้อสอบ</label>
-            <div class="preset-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:4px;">
+            <div class="preset-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:4px;">
+              <button type="button" class="preset-card ${studyConfig.source === 'domain' ? 'selected' : ''}" data-src="domain">
+                <div class="preset-title">🎯 แยกตาม Exam Domain</div>
+                <div class="preset-meta">เจาะ 5 หมวด (Govern / CSDM / ...)</div>
+              </button>
               <button type="button" class="preset-card ${studyConfig.source === 'all' ? 'selected' : ''}" data-src="all">
                 <div class="preset-title">🎲 สุ่มจากทั้งหมด</div>
                 <div class="preset-meta">คลังครบ ${QUESTIONS.length} ข้อ</div>
@@ -731,6 +873,25 @@
               </button>
             </div>
           </div>
+
+          ${studyConfig.source === 'domain' ? `
+            <div class="field-group" style="margin-top:16px;">
+              <label class="field-label">เลือก Exam Domain ที่ต้องการเจาะลึก</label>
+              <div class="preset-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:4px;">
+                ${EXAM_DOMAINS.map((d) => {
+                  const st = getDomainStats(d.id);
+                  const badge = d.priority === 'high' ? '🔴 โฟกัสหลัก' : (d.priority === 'med' ? '🟡 ดันเพิ่ม' : '✅ รักษาฟอร์ม');
+                  return `
+                    <button type="button" class="preset-card ${studyConfig.domainFilter === d.id ? 'selected' : ''}" data-df="${esc(d.id)}">
+                      <div class="preset-title">${esc(d.label)} <span style="font-size:12px;color:var(--primary);">(${d.weight}%)</span></div>
+                      <div class="preset-meta">${st.total} ข้อ • ทำแล้ว ${st.done}/${st.total} ${st.masteryPct !== null ? `• แม่น ${st.masteryPct}%` : ''}</div>
+                      <div style="font-size:11.5px;margin-top:4px;color:var(--text-muted);">${badge} (รอบก่อน ${d.prevScore}%)</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
 
           ${studyConfig.source === 'set' ? `
             <div class="field-group" style="margin-top:16px;">
@@ -820,6 +981,14 @@
       };
     });
 
+    root.querySelectorAll('[data-df]').forEach((b) => {
+      b.onclick = () => {
+        studyConfig.domainFilter = b.dataset.df;
+        studyConfig.count = Math.min(20, getStudyPool().length);
+        renderStudySetup(root);
+      };
+    });
+
     root.querySelectorAll('[data-tf]').forEach((b) => {
       b.onclick = () => {
         studyConfig.typeFilter = b.dataset.tf;
@@ -855,7 +1024,11 @@
       const picked = ordered.slice(0, Math.min(studyConfig.count, ordered.length));
       startSession({
         mode: 'study',
-        label: studyConfig.source === 'set' ? `ฝึกทำชุดที่ ${studyConfig.setIndex + 1}` : `ฝึกทำ ${picked.length} ข้อ`,
+        label: studyConfig.source === 'set'
+          ? `ฝึกทำชุดที่ ${studyConfig.setIndex + 1}`
+          : studyConfig.source === 'domain'
+            ? `เจาะ Domain: ${studyConfig.domainFilter} (${picked.length} ข้อ)`
+            : `ฝึกทำ ${picked.length} ข้อ`,
         questions: picked,
         shuffleOptions: studyConfig.shuffleOptions
       });
@@ -906,6 +1079,19 @@
             </select>
           </div>
 
+          ${examConfig.order === 'random' && examConfig.count < QUESTIONS.length ? `
+            <div class="toggle-row" style="margin-top:12px;">
+              <div>
+                <div style="font-size:13.5px;font-weight:700;">🎯 สุ่มตามสัดส่วนสนามสอบจริง (CIS-DF Blueprint)</div>
+                <div style="font-size:12px;color:var(--text-secondary);">Govern 35% • Insight 20% • Ingest 19% • Configuration 15% • CSDM 11%</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="exam-use-blueprint" ${examConfig.useBlueprint ? 'checked' : ''} />
+                <span class="slider"></span>
+              </label>
+            </div>
+          ` : ''}
+
           <div style="margin-top:18px;padding:14px 16px;border-radius:12px;background:var(--bg-subtle);font-size:13.5px;color:var(--text-secondary);">
             <strong>กติกาจำลองสอบ:</strong>
             <ul style="margin:6px 0 0;padding-left:18px;">
@@ -951,13 +1137,26 @@
 
     document.getElementById('exam-order-select').onchange = (e) => {
       examConfig.order = e.target.value;
+      renderExamSetup(root);
     };
 
+    const bpToggle = document.getElementById('exam-use-blueprint');
+    if (bpToggle) {
+      bpToggle.onchange = (e) => {
+        examConfig.useBlueprint = e.target.checked;
+      };
+    }
+
     document.getElementById('btn-start-exam').onclick = () => {
-      const pool = examConfig.order === 'random' ? shuffle(QUESTIONS) : QUESTIONS.slice();
-      const picked = pool.slice(0, examConfig.count);
+      let picked;
+      if (examConfig.order === 'random' && examConfig.useBlueprint && examConfig.count < QUESTIONS.length) {
+        picked = pickBlueprintQuestions(examConfig.count);
+      } else {
+        const pool = examConfig.order === 'random' ? shuffle(QUESTIONS) : QUESTIONS.slice();
+        picked = pool.slice(0, examConfig.count);
+      }
       const label = examConfig.count === 60 && examConfig.minutes === 90
-        ? 'สนามสอบจริง (60 ข้อ)'
+        ? (examConfig.useBlueprint ? 'สนามสอบจริง 60 ข้อ (Blueprint)' : 'สนามสอบจริง (60 ข้อ)')
         : examConfig.count === QUESTIONS.length
           ? `ครบทุกข้อ (${QUESTIONS.length} ข้อ)`
           : `จำลองสอบ (${examConfig.count} ข้อ)`;
@@ -987,6 +1186,9 @@
       listQs = QUESTIONS.slice();
     }
 
+    if (reviewHubState.domainFilter !== 'all') {
+      listQs = listQs.filter((q) => q.domain === reviewHubState.domainFilter);
+    }
     if (reviewHubState.typeFilter !== 'all') {
       listQs = listQs.filter((q) => q.type === reviewHubState.typeFilter);
     }
@@ -1028,6 +1230,7 @@
           <div class="review-item-head">
             <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
               <span class="q-num-pill">ข้อ #${q.id}</span>
+              ${q.domain ? `<span class="chip chip-domain">${esc(q.domain)}</span>` : ''}
               <span class="chip">${esc(typeShort(q.type))}</span>
               ${mist ? `<span class="chip chip-danger">เคยตอบผิด ${mist.count} ครั้ง</span>` : ''}
             </div>
@@ -1088,8 +1291,12 @@
 
       <div class="card" style="padding:14px 16px;margin-bottom:16px;">
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-          <input class="input" id="review-search" type="search" placeholder="ค้นหาคีย์เวิร์ด เช่น IRE, CSDM, CMDB 360, Reconciliation, #144..." value="${esc(reviewHubState.search)}" style="flex:1;min-width:220px;" />
-          <select class="select" id="review-type-filter" style="width:auto;min-width:170px;">
+          <input class="input" id="review-search" type="search" placeholder="ค้นหาคีย์เวิร์ด เช่น IRE, CSDM, CMDB 360, Reconciliation, #144..." value="${esc(reviewHubState.search)}" style="flex:1;min-width:200px;" />
+          <select class="select" id="review-domain-filter" style="width:auto;min-width:175px;">
+            <option value="all" ${reviewHubState.domainFilter === 'all' ? 'selected' : ''}>ทุก Exam Domain (5 หมวด)</option>
+            ${EXAM_DOMAINS.map((d) => `<option value="${esc(d.id)}" ${reviewHubState.domainFilter === d.id ? 'selected' : ''}>${esc(d.label)} (${d.weight}%)</option>`).join('')}
+          </select>
+          <select class="select" id="review-type-filter" style="width:auto;min-width:165px;">
             <option value="all" ${reviewHubState.typeFilter === 'all' ? 'selected' : ''}>ทุกประเภทคำถาม</option>
             <option value="single" ${reviewHubState.typeFilter === 'single' ? 'selected' : ''}>Single Choice</option>
             <option value="multiple" ${reviewHubState.typeFilter === 'multiple' ? 'selected' : ''}>Multiple Choice (2)</option>
@@ -1133,6 +1340,11 @@
         nextInput.focus();
         nextInput.setSelectionRange(pos, pos);
       }
+    };
+
+    document.getElementById('review-domain-filter').onchange = (e) => {
+      reviewHubState.domainFilter = e.target.value;
+      renderReviewHub(root);
     };
 
     document.getElementById('review-type-filter').onchange = (e) => {
@@ -1514,6 +1726,7 @@
           <div class="q-header">
             <div class="q-meta-left">
               <span class="q-num-pill">ข้อที่ ${idx + 1} <span style="opacity:0.75;font-weight:600;">(คลัง #${q.id})</span></span>
+              ${q.domain ? `<span class="chip chip-domain">${esc(q.domain)}</span>` : ''}
               <span class="chip">${esc(typeLabel(q.type, q.chooseCount))}</span>
               ${inMistakes ? `<span class="chip chip-danger">อยู่ในโพยข้อผิด</span>` : ''}
             </div>
@@ -1916,13 +2129,27 @@
     const wrongCount = record.total - record.correct;
     const flaggedCount = items.filter((it) => it.isFlagged).length;
 
-    // Breakdown by question type
+    // Breakdown by question type & by 5 Exam Domains
     const byType = { single: { c: 0, t: 0 }, multiple: { c: 0, t: 0 }, dragdrop: { c: 0, t: 0 } };
+    const byDomain = {};
+    REPORT_DOMAIN_ORDER.forEach((d) => { byDomain[d] = { c: 0, t: 0 }; });
     items.forEach((it) => {
       const b = byType[it.question.type];
       b.t++;
       if (it.isCorrect) b.c++;
+      const d = it.question.domain || 'Govern';
+      if (!byDomain[d]) byDomain[d] = { c: 0, t: 0 };
+      byDomain[d].t++;
+      if (it.isCorrect) byDomain[d].c++;
     });
+
+    const testedDomains = REPORT_DOMAIN_ORDER.filter((d) => byDomain[d].t > 0).map((d) => ({
+      id: d,
+      c: byDomain[d].c,
+      t: byDomain[d].t,
+      pct: Math.round((byDomain[d].c / byDomain[d].t) * 100)
+    }));
+    const weakestDomain = testedDomains.slice().sort((a, b) => a.pct - b.pct)[0] || null;
 
     const ringColor = record.passed ? 'var(--success)' : 'var(--danger)';
     const filtered = items.filter((it) => {
@@ -1989,6 +2216,7 @@
             <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
               <span class="q-num-pill">ข้อ ${it.order} (คลัง #${q.id})</span>
               <span class="chip ${it.isCorrect ? 'chip-success' : 'chip-danger'}">${it.isCorrect ? '✓ ตอบถูก' : '✕ ตอบผิด'}</span>
+              ${q.domain ? `<span class="chip chip-domain">${esc(q.domain)}</span>` : ''}
               <span class="chip">${esc(typeShort(q.type))}</span>
               ${it.isFlagged ? `<span class="chip chip-warning">🚩 ปักธง</span>` : ''}
             </div>
@@ -2033,9 +2261,40 @@
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <button class="btn btn-primary" data-go="exam-setup" type="button">จำลองสอบรอบใหม่</button>
             ${wrongCount > 0 ? `<button class="btn btn-secondary" id="btn-retry-wrong-only" type="button">🔥 ฝึกทวนข้อที่ผิดรอบนี้ (${wrongCount} ข้อ)</button>` : ''}
+            ${weakestDomain && weakestDomain.pct < 80 ? `<button class="btn btn-secondary" id="btn-drill-weakest" type="button">🎯 เจาะ ${esc(weakestDomain.id)} (${weakestDomain.pct}%)</button>` : ''}
             <button class="btn btn-outline" data-go="dashboard" type="button">กลับแดชบอร์ด</button>
           </div>
         </div>
+      </section>
+
+      <section class="domain-report-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <h2 class="section-title" style="margin:0;">📊 ใบคะแนนแยกตาม 5 Test Domains (เทียบเกณฑ์ 70% &amp; รอบก่อน)</h2>
+          <span style="font-size:12px;color:var(--text-muted);">เส้นประบนแถบ = เกณฑ์ผ่าน 70%</span>
+        </div>
+        ${REPORT_DOMAIN_ORDER.map((domId) => {
+          const stat = byDomain[domId];
+          const meta = getDomainMeta(domId);
+          const pct = stat.t > 0 ? Math.round((stat.c / stat.t) * 100) : null;
+          const barCol = pct === null ? 'var(--border-strong)' : (pct >= 70 ? 'var(--success)' : (pct >= 50 ? 'var(--warning)' : 'var(--danger)'));
+          const diff = (pct !== null && meta.prevScore !== null) ? pct - meta.prevScore : null;
+          const diffText = diff === null ? '' : (diff > 0 ? `<span style="color:var(--success);font-weight:700;">(+${diff}%)</span>` : (diff < 0 ? `<span style="color:var(--danger);font-weight:700;">(${diff}%)</span>` : `<span style="color:var(--text-muted);">(เท่าเดิม)</span>`));
+          return `
+            <div class="domain-report-row">
+              <div>
+                <div style="font-weight:800;font-size:14px;">${esc(domId)}</div>
+                <div style="font-size:11.5px;color:var(--text-muted);">น้ำหนัก ${meta.weight}% • รอบก่อน ${meta.prevScore}%</div>
+              </div>
+              <div class="domain-bar-wrap" style="height:10px;">
+                <div class="domain-bar-fill" style="width:${pct !== null ? pct : 0}%;background:${barCol};"></div>
+                <div class="domain-pass-line"></div>
+              </div>
+              <div style="text-align:right;font-size:13.5px;white-space:nowrap;">
+                ${pct !== null ? `<strong style="color:${barCol};font-size:15px;">${pct}%</strong> <span style="color:var(--text-muted);">(${stat.c}/${stat.t})</span> ${diffText}` : '<span style="color:var(--text-muted);">ไม่มีในรอบนี้</span>'}
+              </div>
+            </div>
+          `;
+        }).join('')}
       </section>
 
       <div class="section-head">
@@ -2077,6 +2336,18 @@
           questions: wrongQs,
           shuffleOptions: false
         });
+      };
+    }
+
+    const btnDrillWeakest = document.getElementById('btn-drill-weakest');
+    if (btnDrillWeakest && weakestDomain) {
+      btnDrillWeakest.onclick = () => {
+        studyConfig.source = 'domain';
+        studyConfig.domainFilter = weakestDomain.id;
+        const p = QUESTIONS.filter((q) => q.domain === weakestDomain.id);
+        studyConfig.count = Math.min(20, p.length);
+        studyConfig.order = 'random';
+        navigate('study-setup');
       };
     }
 
