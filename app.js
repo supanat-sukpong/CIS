@@ -2357,6 +2357,234 @@
   }
 
   // ============================================================================
+  // PASSWORD ACCESS GATE (Pure-JS SHA-256 — works on file://, HTTP & HTTPS)
+  // ============================================================================
+  const AUTH_STORAGE_KEY = 'cisdf_auth_unlocked_v1';
+  const AUTH_CUSTOM_HASH_KEY = 'cisdf_custom_pass_hash_v1';
+  // Default password hash (SHA-256 of "0000")
+  const DEFAULT_PASS_HASH = '9af15b336e6a9619928537df30b2e6a2376569fcf9d7e773eccede65606529a0';
+
+  function sha256(ascii) {
+    function rightRotate(v, amt) { return (v >>> amt) | (v << (32 - amt)); }
+    const mathPow = Math.pow;
+    const maxWord = mathPow(2, 32);
+    let result = '';
+    const words = [];
+    const bytes = new TextEncoder().encode(String(ascii));
+    const bitLen = bytes.length * 8;
+    const hash = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const k = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    ];
+
+    const padded = new Uint8Array(((bytes.length + 9 + 63) >> 6) << 6);
+    padded.set(bytes);
+    padded[bytes.length] = 0x80;
+    const view = new DataView(padded.buffer);
+    view.setUint32(padded.length - 8, Math.floor(bitLen / maxWord), false);
+    view.setUint32(padded.length - 4, bitLen >>> 0, false);
+
+    for (let i = 0; i < padded.length; i += 4) {
+      words.push(view.getUint32(i, false));
+    }
+    const w = new Array(64);
+    for (let j = 0; j < words.length; j += 16) {
+      for (let i = 0; i < 16; i++) w[i] = words[j + i];
+      for (let i = 16; i < 64; i++) {
+        const s0 = rightRotate(w[i - 15], 7) ^ rightRotate(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rightRotate(w[i - 2], 17) ^ rightRotate(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let [a, b, c, d, e, f, g, h] = hash;
+      for (let i = 0; i < 64; i++) {
+        const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const temp1 = (h + S1 + ch + k[i] + w[i]) >>> 0;
+        const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + temp1) >>> 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+      }
+      hash[0] = (hash[0] + a) >>> 0;
+      hash[1] = (hash[1] + b) >>> 0;
+      hash[2] = (hash[2] + c) >>> 0;
+      hash[3] = (hash[3] + d) >>> 0;
+      hash[4] = (hash[4] + e) >>> 0;
+      hash[5] = (hash[5] + f) >>> 0;
+      hash[6] = (hash[6] + g) >>> 0;
+      hash[7] = (hash[7] + h) >>> 0;
+    }
+    for (let i = 0; i < hash.length; i++) {
+      result += hash[i].toString(16).padStart(8, '0');
+    }
+    return result;
+  }
+
+  function getActivePassHash() {
+    try {
+      return localStorage.getItem(AUTH_CUSTOM_HASH_KEY) || DEFAULT_PASS_HASH;
+    } catch {
+      return DEFAULT_PASS_HASH;
+    }
+  }
+
+  function isUnlocked() {
+    const active = getActivePassHash();
+    try {
+      if (sessionStorage.getItem(AUTH_STORAGE_KEY) === active) return true;
+      if (localStorage.getItem(AUTH_STORAGE_KEY) === active) return true;
+    } catch {}
+    return false;
+  }
+
+  function unlockApp(remember) {
+    const active = getActivePassHash();
+    try {
+      sessionStorage.setItem(AUTH_STORAGE_KEY, active);
+      if (remember) localStorage.setItem(AUTH_STORAGE_KEY, active);
+      else localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {}
+    const gate = document.getElementById('auth-gate');
+    const appEl = document.getElementById('app');
+    if (gate) gate.classList.add('hidden');
+    if (appEl) appEl.classList.remove('hidden');
+    render();
+  }
+
+  function lockApp() {
+    stopTimer();
+    try {
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {}
+    closeModal();
+    const gate = document.getElementById('auth-gate');
+    const appEl = document.getElementById('app');
+    if (appEl) appEl.classList.add('hidden');
+    if (gate) gate.classList.remove('hidden');
+    const inp = document.getElementById('auth-input');
+    const err = document.getElementById('auth-error');
+    if (inp) { inp.value = ''; inp.focus(); }
+    if (err) err.classList.add('hidden');
+  }
+
+  function openSecurityModal() {
+    openModal(`
+      <h3 style="margin:0 0 8px;font-size:18px;">🔒 ความปลอดภัยและรหัสผ่าน</h3>
+      <p style="margin:0 0 16px;font-size:13.5px;color:var(--text-secondary);">
+        คุณสามารถล็อกหน้าจอทันที หรือเปลี่ยนรหัสผ่านสำหรับเครื่องนี้ได้
+      </p>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
+        <button type="button" class="btn btn-primary" id="sec-lock-now">🔒 ล็อกหน้าจอทันที</button>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:14px;">
+        <div style="font-weight:700;font-size:13.5px;margin-bottom:10px;">🔑 เปลี่ยนรหัสผ่าน (เฉพาะเบราว์เซอร์เครื่องนี้)</div>
+        <div class="field-group" style="margin-bottom:10px;">
+          <input type="password" id="sec-old-pass" class="input" placeholder="รหัสผ่านปัจจุบัน" />
+        </div>
+        <div class="field-group" style="margin-bottom:10px;">
+          <input type="password" id="sec-new-pass" class="input" placeholder="รหัสผ่านใหม่ (อย่างน้อย 4 ตัวอักษร)" />
+        </div>
+        <div id="sec-err" class="auth-error hidden" style="margin-bottom:10px;"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="sec-cancel">ปิด</button>
+          <button type="button" class="btn btn-success btn-sm" id="sec-save-pass">บันทึกรหัสผ่านใหม่</button>
+        </div>
+      </div>
+    `);
+
+    document.getElementById('sec-cancel').onclick = closeModal;
+    document.getElementById('sec-lock-now').onclick = lockApp;
+    document.getElementById('sec-save-pass').onclick = () => {
+      const oldP = document.getElementById('sec-old-pass').value;
+      const newP = document.getElementById('sec-new-pass').value;
+      const errEl = document.getElementById('sec-err');
+      if (sha256(oldP) !== getActivePassHash()) {
+        errEl.textContent = 'รหัสผ่านปัจจุบันไม่ถูกต้อง';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!newP || newP.length < 4) {
+        errEl.textContent = 'รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      const newHash = sha256(newP);
+      try {
+        localStorage.setItem(AUTH_CUSTOM_HASH_KEY, newHash);
+        sessionStorage.setItem(AUTH_STORAGE_KEY, newHash);
+        if (localStorage.getItem(AUTH_STORAGE_KEY)) {
+          localStorage.setItem(AUTH_STORAGE_KEY, newHash);
+        }
+      } catch {}
+      closeModal();
+      toast('เปลี่ยนรหัสผ่านเรียบร้อยแล้ว ✓');
+    };
+  }
+
+  function setupAuthGate() {
+    const form = document.getElementById('auth-form');
+    const inp = document.getElementById('auth-input');
+    const eye = document.getElementById('auth-eye');
+    const err = document.getElementById('auth-error');
+    const card = document.getElementById('auth-card');
+    const rememberChk = document.getElementById('auth-remember-chk');
+    const authThemeBtn = document.getElementById('auth-theme-btn');
+
+    if (authThemeBtn) {
+      authThemeBtn.onclick = () => {
+        applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+      };
+    }
+
+    if (eye && inp) {
+      eye.onclick = () => {
+        const isPass = inp.type === 'password';
+        inp.type = isPass ? 'text' : 'password';
+        eye.textContent = isPass ? '🙈' : '👁️';
+      };
+    }
+
+    if (form) {
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const val = inp ? inp.value : '';
+        if (sha256(val) === getActivePassHash()) {
+          if (err) err.classList.add('hidden');
+          unlockApp(rememberChk ? rememberChk.checked : true);
+          toast('ปลดล็อกสำเร็จ ยินดีต้อนรับครับ!');
+        } else {
+          if (err) err.classList.remove('hidden');
+          if (card) {
+            card.classList.remove('shake');
+            void card.offsetWidth;
+            card.classList.add('shake');
+          }
+          if (inp) { inp.value = ''; inp.focus(); }
+        }
+      };
+    }
+
+    if (isUnlocked()) {
+      const gate = document.getElementById('auth-gate');
+      const appEl = document.getElementById('app');
+      if (gate) gate.classList.add('hidden');
+      if (appEl) appEl.classList.remove('hidden');
+      render();
+    } else if (inp) {
+      setTimeout(() => inp.focus(), 60);
+    }
+  }
+
+  // ============================================================================
   // INITIALIZATION & GLOBAL LISTENERS
   // ============================================================================
   function init() {
@@ -2367,6 +2595,9 @@
     document.getElementById('btn-theme').onclick = () => {
       applyTheme(state.theme === 'dark' ? 'light' : 'dark');
     };
+
+    const btnLock = document.getElementById('btn-lock');
+    if (btnLock) btnLock.onclick = openSecurityModal;
 
     document.getElementById('btn-home').onclick = () => navigate('dashboard');
 
@@ -2397,7 +2628,7 @@
       }
     });
 
-    render();
+    setupAuthGate();
   }
 
   init();

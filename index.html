@@ -1,4 +1,4 @@
-wfh<!doctype html>
+<!doctype html>
 <html lang="th" data-theme="light">
   <head>
     <meta charset="UTF-8" />
@@ -16,7 +16,47 @@ wfh<!doctype html>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div id="app" class="app-shell">
+    <!-- Password Lock Screen -->
+    <div id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <div class="auth-card" id="auth-card">
+        <div class="auth-logo">
+          <span class="brand-mark" style="width:48px;height:48px;font-size:16px;border-radius:14px;">CIS</span>
+        </div>
+        <h1 class="auth-title" id="auth-title">CIS-DF Exam Simulator</h1>
+        <p class="auth-sub">กรุณากรอกรหัสผ่านเพื่อเข้าสู่ระบบฝึกทำข้อสอบ</p>
+
+        <form id="auth-form" class="auth-form" autocomplete="off">
+          <div class="auth-input-wrap">
+            <input
+              type="password"
+              id="auth-input"
+              class="input auth-input"
+              placeholder="กรอกรหัสผ่าน..."
+              autocomplete="current-password"
+              required
+            />
+            <button type="button" id="auth-eye" class="auth-eye-btn" aria-label="แสดง/ซ่อนรหัสผ่าน" title="แสดง/ซ่อนรหัสผ่าน">👁️</button>
+          </div>
+
+          <label class="auth-remember">
+            <input type="checkbox" id="auth-remember-chk" checked />
+            <span>จำการเข้าสู่ระบบบนเครื่องนี้</span>
+          </label>
+
+          <div id="auth-error" class="auth-error hidden" role="alert">รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง</div>
+
+          <button type="submit" class="btn btn-primary btn-lg" style="width:100%;">
+            🔓 ปลดล็อกเข้าสู่เว็บ
+          </button>
+        </form>
+
+        <div class="auth-footer">
+          <button type="button" class="btn btn-secondary btn-sm" id="auth-theme-btn">🌙 สลับโหมดมืด/สว่าง</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="app" class="app-shell hidden">
       <!-- Top Header -->
       <header class="topbar" id="topbar">
         <div class="topbar-inner">
@@ -56,6 +96,15 @@ wfh<!doctype html>
           </nav>
 
           <div class="topbar-actions">
+            <button
+              class="icon-btn"
+              id="btn-lock"
+              type="button"
+              title="ล็อกหน้าจอ / เปลี่ยนรหัสผ่าน"
+              aria-label="ล็อกหน้าจอหรือเปลี่ยนรหัสผ่าน"
+            >
+              <span>🔒</span>
+            </button>
             <button
               class="icon-btn"
               id="btn-theme"
