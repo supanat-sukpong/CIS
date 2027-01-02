@@ -146,11 +146,12 @@
     shuffleOptions: false
   };
   let examConfig = {
-    preset: 'realistic', // 'realistic' | 'mini' | 'full' | 'custom'
-    count: 60,
-    minutes: 90,
+    preset: 'seventy',   // 'seventy' | 'realistic' | 'mini' | 'full' | 'custom'
+    count: 70,
+    minutes: 105,
     order: 'random',
-    useBlueprint: true
+    useBlueprint: true,
+    shuffleOptions: true
   };
   let reviewHubState = {
     tab: 'mistakes',    // 'mistakes' | 'starred' | 'bank'
@@ -1045,9 +1046,13 @@
           <h1 class="card-title" style="font-size:21px;">⏱️ โหมดจำลองสอบจริง (Realistic Exam Mode)</h1>
           <p class="card-subtitle">ไม่แสดงเฉลยระหว่างทำ มีตัวจับเวลานับถอยหลัง ปักธงกลับมาทวนได้ สรุปคะแนนเกณฑ์ผ่าน 70% เมื่อส่งข้อสอบ</p>
 
-          <div class="preset-grid" style="margin-top:18px;">
+          <div class="preset-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:18px;">
+            <button type="button" class="preset-card ${examConfig.preset === 'seventy' ? 'selected' : ''}" data-preset="seventy">
+              <div class="preset-title">🔥 จัดเต็ม 70 ข้อ</div>
+              <div class="preset-meta">สุ่ม 70 ข้อ • จับเวลา 105 นาที • สลับช้อยส์</div>
+            </button>
             <button type="button" class="preset-card ${examConfig.preset === 'realistic' ? 'selected' : ''}" data-preset="realistic">
-              <div class="preset-title">🎯 สนามสอบจริง (แนะนำ)</div>
+              <div class="preset-title">🎯 สนามสอบจริง 60 ข้อ</div>
               <div class="preset-meta">สุ่ม 60 ข้อ • จับเวลา 90 นาที • เกณฑ์ผ่าน 70%</div>
             </button>
             <button type="button" class="preset-card ${examConfig.preset === 'mini' ? 'selected' : ''}" data-preset="mini">
@@ -1092,6 +1097,17 @@
             </div>
           ` : ''}
 
+          <div class="toggle-row" style="margin-top:10px;">
+            <div>
+              <div style="font-size:13.5px;font-weight:700;">🔀 สลับลำดับตัวเลือกแบบสุ่ม (Random Choices A/B/C/D)</div>
+              <div style="font-size:12px;color:var(--text-secondary);">สุ่มสลับช้อยส์พร้อมเรียงตัวอักษร A–E ใหม่ (และสลับแถว Drag &amp; Drop) กันจำตำแหน่งคำตอบ</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="exam-shuffle-opts" ${examConfig.shuffleOptions ? 'checked' : ''} />
+              <span class="slider"></span>
+            </label>
+          </div>
+
           <div style="margin-top:18px;padding:14px 16px;border-radius:12px;background:var(--bg-subtle);font-size:13.5px;color:var(--text-secondary);">
             <strong>กติกาจำลองสอบ:</strong>
             <ul style="margin:6px 0 0;padding-left:18px;">
@@ -1115,7 +1131,8 @@
       b.onclick = () => {
         const p = b.dataset.preset;
         examConfig.preset = p;
-        if (p === 'realistic') { examConfig.count = 60; examConfig.minutes = 90; examConfig.order = 'random'; }
+        if (p === 'seventy') { examConfig.count = 70; examConfig.minutes = 105; examConfig.order = 'random'; }
+        else if (p === 'realistic') { examConfig.count = 60; examConfig.minutes = 90; examConfig.order = 'random'; }
         else if (p === 'mini') { examConfig.count = 30; examConfig.minutes = 45; examConfig.order = 'random'; }
         else if (p === 'full') { examConfig.count = QUESTIONS.length; examConfig.minutes = Math.round(QUESTIONS.length * 1.5); examConfig.order = 'random'; }
         renderExamSetup(root);
@@ -1147,6 +1164,13 @@
       };
     }
 
+    const shufToggle = document.getElementById('exam-shuffle-opts');
+    if (shufToggle) {
+      shufToggle.onchange = (e) => {
+        examConfig.shuffleOptions = e.target.checked;
+      };
+    }
+
     document.getElementById('btn-start-exam').onclick = () => {
       let picked;
       if (examConfig.order === 'random' && examConfig.useBlueprint && examConfig.count < QUESTIONS.length) {
@@ -1155,17 +1179,20 @@
         const pool = examConfig.order === 'random' ? shuffle(QUESTIONS) : QUESTIONS.slice();
         picked = pool.slice(0, examConfig.count);
       }
-      const label = examConfig.count === 60 && examConfig.minutes === 90
-        ? (examConfig.useBlueprint ? 'สนามสอบจริง 60 ข้อ (Blueprint)' : 'สนามสอบจริง (60 ข้อ)')
-        : examConfig.count === QUESTIONS.length
-          ? `ครบทุกข้อ (${QUESTIONS.length} ข้อ)`
-          : `จำลองสอบ (${examConfig.count} ข้อ)`;
+      const bpTag = (examConfig.order === 'random' && examConfig.useBlueprint && examConfig.count < QUESTIONS.length) ? ' (Blueprint)' : '';
+      const label = examConfig.count === 70
+        ? `จำลองสอบ 70 ข้อ${bpTag}`
+        : examConfig.count === 60 && examConfig.minutes === 90
+          ? `สนามสอบจริง 60 ข้อ${bpTag}`
+          : examConfig.count === QUESTIONS.length
+            ? `ครบทุกข้อ (${QUESTIONS.length} ข้อ)`
+            : `จำลองสอบ ${examConfig.count} ข้อ${bpTag}`;
       startSession({
         mode: 'exam',
         label,
         questions: picked,
         durationSec: examConfig.minutes * 60,
-        shuffleOptions: false
+        shuffleOptions: examConfig.shuffleOptions
       });
     };
   }
@@ -1415,12 +1442,30 @@
     stopTimer();
     const preparedQs = opts.questions.map((q) => {
       if (q.type === 'dragdrop') {
-        return { ...q, _pool: shuffle(q.items) };
+        return {
+          ...q,
+          _pool: shuffle(q.items),
+          targets: opts.shuffleOptions ? shuffle(q.targets) : q.targets
+        };
       }
       if (opts.shuffleOptions) {
-        return { ...q, _displayOptions: shuffle(q.options) };
+        const shuffled = shuffle(q.options);
+        const oldToNew = {};
+        const remappedOptions = shuffled.map((o, i) => {
+          const newKey = String.fromCharCode(65 + i); // A, B, C, D, E...
+          oldToNew[o.key] = newKey;
+          return { key: newKey, text: o.text };
+        });
+        const remappedAnswer = q.answer.map((a) => oldToNew[a]).sort();
+        return {
+          ...q,
+          options: remappedOptions,
+          answer: remappedAnswer,
+          _displayOptions: remappedOptions,
+          _shuffledChoices: true
+        };
       }
-      return { ...q, _displayOptions: q.options };
+      return { ...q, _displayOptions: q.options, _shuffledChoices: false };
     });
 
     session = {
@@ -1677,7 +1722,7 @@
         <div class="feedback-box ${ok ? 'correct' : 'wrong'}">
           <div class="feedback-head">
             <span class="feedback-verdict">${ok ? '🎉 ตอบถูกต้อง!' : '❌ ยังไม่ถูกต้อง'}</span>
-            ${q.type !== 'dragdrop' ? `<span class="chip ${ok ? 'chip-success' : 'chip-danger'}">เฉลย: ${esc(ansDisplay)}</span>` : ''}
+            ${q.type !== 'dragdrop' ? `<span class="chip ${ok ? 'chip-success' : 'chip-danger'}">เฉลย: ${esc(ansDisplay)}${q._shuffledChoices ? ' (สลับช้อยส์แล้ว)' : ''}</span>` : ''}
           </div>
           <div class="explanation-text"><strong>คำอธิบาย:</strong>\n${esc(q.explanation)}</div>
 
